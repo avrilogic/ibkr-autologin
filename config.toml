@@ -1,0 +1,14 @@
+[tws]
+path = ''
+mode = "tws"       # "tws" or "gateway"
+port = 4001        # TWS=7497, Gateway=4001
+
+[login]
+username = ""      # IBKR username (password and TOTP secret are stored in OS keychain)
+
+[timeouts]
+process_start_sec = 30
+login_window_sec = 60
+totp_window_sec = 30
+main_window_sec = 60
+totp_min_remaining_sec = 5
