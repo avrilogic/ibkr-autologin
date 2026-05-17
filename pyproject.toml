@@ -3,6 +3,8 @@ name = "ibkr-autologin"
 version = "0.1.0"
 description = "Automated login tool for Interactive Brokers TWS and IB Gateway"
 readme = "README.md"
+license = "MIT"
+authors = [{ name = "Jean Jacques Avril" }]
 requires-python = ">=3.11"
 dependencies = [
     "pyotp>=2.9.0",

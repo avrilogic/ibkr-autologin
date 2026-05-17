@@ -197,3 +197,11 @@ ibkr-autologin/
 | TWS fields filled incorrectly | Make sure no other window steals focus between `Login form submitted` and form entry; close other popups |
 | `pywinauto` / focus errors on Windows | Run the terminal as the same user that owns the TWS process; avoid mismatched Administrator/user elevation levels |
 | Service restarts too aggressively | Increase `stale_timeout_sec` in `config.toml` (e.g. `600` if TWS takes a long time to load market data) |
+
+---
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
+
+Copyright (c) 2026 Jean Jacques Avril
