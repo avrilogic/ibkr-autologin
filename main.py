@@ -5,7 +5,6 @@ import logging
 import sys
 from pathlib import Path
 
-# Python 3.11+ ships tomllib; older versions need the tomli back-port.
 if sys.version_info >= (3, 11):
     import tomllib
 else:
@@ -24,6 +23,18 @@ def _load_config() -> dict:
         return tomllib.load(fh)
 
 
+def _require_username(config: dict) -> str:
+    username: str = config["login"]["username"]
+    if not username:
+        print(
+            "Error: [login] username is not set in config.toml. "
+            "Run '--setup' or edit the file directly.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return username
+
+
 def _configure_logging(verbose: bool) -> None:
     level = logging.DEBUG if verbose else logging.INFO
     logging.basicConfig(
@@ -34,7 +45,7 @@ def _configure_logging(verbose: bool) -> None:
 
 
 def main() -> None:
-    """Parse arguments and run either the setup wizard or the auto-login flow."""
+    """Parse arguments and dispatch to setup wizard, service monitor, or one-shot login."""
     parser = argparse.ArgumentParser(
         prog="ibkr-autologin",
         description="Automated login for Interactive Brokers TWS / IB Gateway.",
@@ -45,6 +56,11 @@ def main() -> None:
         help="Run the interactive setup wizard to store credentials.",
     )
     parser.add_argument(
+        "--service",
+        action="store_true",
+        help="Run as a persistent service: keep TWS alive and re-login automatically.",
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         help="Enable DEBUG-level logging.",
@@ -53,21 +69,15 @@ def main() -> None:
 
     _configure_logging(args.verbose)
 
+    # ── Setup wizard ──────────────────────────────────────────────────
     if args.setup:
         from src.setup_wizard import run_setup
         run_setup()
         return
 
-    # --- Auto-login flow ---
+    # ── Load config + credentials (shared by both remaining modes) ────
     config = _load_config()
-    username: str = config["login"]["username"]
-    if not username:
-        print(
-            "Error: [login] username is not set in config.toml. "
-            "Run '--setup' or edit the file directly.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+    username = _require_username(config)
 
     try:
         from src.credentials import CredentialError, load_all
@@ -76,49 +86,33 @@ def main() -> None:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
 
+    # ── Service mode ─────────────────────────────────────────────────
+    if args.service:
+        from src.service import ServiceMonitor
+        logger.info("Starting service monitor. Press Ctrl+C to stop.")
+        try:
+            ServiceMonitor(config, creds).run()
+        except KeyboardInterrupt:
+            logger.info("Service monitor stopped.")
+        return
+
+    # ── One-shot login ────────────────────────────────────────────────
     try:
         from src.launcher import ensure_running
         ensure_running(config)
 
-        from src.window_finder import WindowNotFoundError, wait_for_window
-
-        # Login window — title varies by locale (e.g. "Anmelden" in German)
-        login_handle = wait_for_window(
-            r".*Login.*|.*IB Gateway.*|.*Anmelden.*",
-            timeout=config["timeouts"]["login_window_sec"],
-        )
-
-        from src.automator import fill_login, fill_totp
-
-        fill_login(login_handle, creds["username"], creds["password"])
-
-        # TOTP window — title varies by TWS version and locale
-        totp_handle = wait_for_window(
-            r".*Second Factor.*|.*Security Code.*|.*Two.?Factor.*|.*Sicherheitscode.*|.*Zwei.?Faktor.*",
-            timeout=config["timeouts"]["totp_window_sec"],
-        )
-
-        from src.totp import get_valid_token
-
-        token = get_valid_token(
-            creds["totp_secret"],
-            min_remaining_sec=config["timeouts"]["totp_min_remaining_sec"],
-        )
-        fill_totp(totp_handle, token)
-
-        # Main window — title contains account number + "Interactive Brokers"
-        # e.g. "U12345678 Interactive Brokers" or "Trader Workstation"
-        wait_for_window(
-            r".*Interactive Brokers.*|.*Trader Workstation.*|.*IB Gateway.*",
-            timeout=config["timeouts"]["main_window_sec"],
-        )
-
-        print("✓ Login successful.")
+        from src.login_flow import run_login_flow
+        success = run_login_flow(config, creds)
+        if success:
+            print("✓ Login successful.")
+        else:
+            print("Error: login flow failed.", file=sys.stderr)
+            sys.exit(1)
 
     except FileNotFoundError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
-    except (RuntimeError, Exception) as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
 

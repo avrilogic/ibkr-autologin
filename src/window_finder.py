@@ -46,6 +46,21 @@ def _find_windows_mac(pattern: str) -> list:
 # Public API
 # ---------------------------------------------------------------------------
 
+def find_window_now(title_pattern: str) -> object | None:
+    """Return the first window matching *title_pattern* right now, or None."""
+    if sys.platform == "win32":
+        _find = _find_windows_win
+    elif sys.platform == "darwin":
+        _find = _find_windows_mac
+    else:
+        _find = _find_windows_linux
+    try:
+        matches = _find(title_pattern)
+        return matches[0] if matches else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def wait_for_window(title_pattern: str, timeout: int) -> object:
     """Poll every 2 s until a window matching *title_pattern* appears.
 

@@ -12,3 +12,7 @@ login_window_sec = 60
 totp_window_sec = 30
 main_window_sec = 60
 totp_min_remaining_sec = 5
+
+[service]
+check_interval_sec = 30   # how often the monitor polls (seconds)
+stale_timeout_sec  = 300  # restart TWS if main window absent for this long
