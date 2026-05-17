@@ -106,9 +106,10 @@ def main() -> None:
         )
         fill_totp(totp_handle, token)
 
-        # Main window
+        # Main window — title contains account number + "Interactive Brokers"
+        # e.g. "U12345678 Interactive Brokers" or "Trader Workstation"
         wait_for_window(
-            r".*Trader Workstation.*|.*IB Gateway.*",
+            r".*Interactive Brokers.*|.*Trader Workstation.*|.*IB Gateway.*",
             timeout=config["timeouts"]["main_window_sec"],
         )
 

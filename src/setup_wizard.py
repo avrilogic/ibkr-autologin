@@ -16,15 +16,23 @@ def _prompt(label: str, default: str = "") -> str:
     return value or default
 
 
-def _write_config_path(binary_path: str) -> None:
-    """Update the [tws] path key in config.toml in-place."""
+def _write_config_value(key_prefix: str, new_value: str, *, literal: bool = False) -> None:
+    """Replace the first config.toml line whose key starts with *key_prefix*.
+
+    Uses single-quoted TOML literals when *literal* is True (safe for Windows
+    paths with backslashes); otherwise uses double-quoted strings.
+    """
     text = _CONFIG_PATH.read_text(encoding="utf-8")
     lines = text.splitlines()
     updated = []
+    replaced = False
     for line in lines:
-        if line.strip().startswith("path") and "=" in line:
-            key = line.split("=", 1)[0]
-            updated.append(f"{key}= '{binary_path}'")
+        stripped = line.strip()
+        if not replaced and stripped.startswith(key_prefix) and "=" in stripped:
+            indent = line[: len(line) - len(line.lstrip())]
+            quote = "'" if literal else '"'
+            updated.append(f"{indent}{key_prefix} = {quote}{new_value}{quote}")
+            replaced = True
         else:
             updated.append(line)
     _CONFIG_PATH.write_text("\n".join(updated) + "\n", encoding="utf-8")
@@ -89,8 +97,10 @@ def run_setup() -> None:
     # Step 8 — save to keychain
     save_all(username, password, totp_secret)
 
-    # Step 9 — success
+    # Step 9 — write username into config.toml
+    _write_config_value("username", username)
     print("\n✓ Credentials saved securely to OS keychain.")
+    print(f"✓ Username '{username}' written to config.toml.")
 
     # Step 10 — optional binary path
     binary = _prompt(
@@ -98,11 +108,7 @@ def run_setup() -> None:
         default="",
     )
     if binary:
-        _write_config_path(binary)
+        _write_config_value("path", binary, literal=True)
         print(f"✓ Binary path saved to config.toml: {binary}")
 
-    # Remind about username in config
-    print(
-        f"\nMake sure config.toml has:\n  [login]\n  username = \"{username}\"\n"
-        "Setup complete. Run 'ibkr-autologin' to start the auto-login flow.\n"
-    )
+    print("\nSetup complete. Run 'ibkr-autologin' to start the auto-login flow.\n")
